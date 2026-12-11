@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Desafio das Palavras Embaralhadas</title>
+<meta name="claude:search" content="Jogo contra o relógio com letras embaralhadas. O jogador desembaralha 3 palavras, encontra o objeto correspondente entre dezenas de objetos espalhados na cena e confirma os 3 de uma vez. Tem nome no início, uma tentativa por pessoa e ranking compartilhado de tempo.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f4f1ea;--card:#fff;--tx:#1d1d1f;--mut:#666;--ac:#b3261e;--bd:#d8d2c4;--sc:#e8f1e4;--ok:#1b7a3a;--tile:#fff3c4;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#17161a;--card:#232228;--tx:#eee;--mut:#9a9aa3;--ac:#ff6b60;--bd:#3a3944;--sc:#1f2b22;--ok:#4cc17a;--tile:#5a4a1a}}
+:root[data-theme="dark"]{--bg:#17161a;--card:#232228;--tx:#eee;--mut:#9a9aa3;--ac:#ff6b60;--bd:#3a3944;--sc:#1f2b22;--ok:#4cc17a;--tile:#5a4a1a}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,Arial,sans-serif;padding:12px;max-width:1000px;margin:auto}
+h1{font-size:20px;margin:0}h2{font-size:16px;margin:16px 0 8px}
+.top{display:flex;justify-content:space-between;align-items:center;position:sticky;top:env(safe-area-inset-top,0px);background:var(--bg);padding:8px 0;z-index:5}
+#timer{font:700 22px ui-monospace,monospace;color:var(--ac)}
+.words{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+.w{background:var(--card);border:2px solid var(--bd);border-radius:12px;padding:10px;text-align:center;cursor:pointer}
+.w.act{border-color:var(--ac)}.w.set{background:var(--sc)}
+.tiles{display:flex;gap:4px;justify-content:center;flex-wrap:wrap;margin:6px 0}
+.tiles span{background:var(--tile);border-radius:6px;width:30px;height:36px;display:flex;align-items:center;justify-content:center;font:700 18px ui-monospace,monospace;box-shadow:0 2px 0 rgba(0,0,0,.2)}
+.big{font-size:34px;min-height:42px}
+.scene{position:relative;width:100%;aspect-ratio:16/11;background:var(--sc);border:1px solid var(--bd);border-radius:12px;overflow:hidden}
+.o{position:absolute;background:none;border:0;padding:0;cursor:pointer;line-height:1;font-size:clamp(22px,5vw,38px);transform:translate(-50%,-50%)}
+.o.s{outline:3px solid var(--ac);border-radius:50%;background:rgba(255,255,255,.5)}
+.o i{position:absolute;top:-8px;right:-8px;background:var(--ac);color:#fff;font:700 11px system-ui;border-radius:50%;width:16px;height:16px;display:flex;align-items:center;justify-content:center;font-style:normal}
+button,input{font:inherit;padding:9px 14px;border-radius:8px;border:1px solid var(--bd);background:var(--card);color:var(--tx)}
+button.p{background:var(--ac);color:#fff;border:0;font-weight:700}button:disabled{opacity:.4}
+#msg{min-height:22px;margin:8px 0;font-weight:600;color:var(--ac)}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;padding:16px;z-index:9}
+.ov.on{display:flex}.ov .card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:16px;max-width:420px;width:100%}
+ol{padding-left:22px}
+#rk0,#svr,button#sv,#rank{display:none!important}
+</style>
+</head>
+<body>
+<div class="top"><h1>🔤 Palavras Embaralhadas</h1><div id="timer">00:00</div></div>
+<div class="ov on" id="start"><div class="card">
+<h2>Desembaralhe e encontre!</h2>
+<p>Cada cartão tem letras embaralhadas que formam o nome de um objeto escondido na cena. Toque no cartão e depois no objeto certo. Só dá para conferir com os <b>3 escolhidos</b>. Erro soma <b>+30s</b> e não diz qual está errado.</p>
+<p><b>Atenção:</b> o tempo não reinicia se atualizar a página, e cada pessoa joga uma vez só.</p>
+<input id="nm0" placeholder="Digite seu nome" maxlength="24"> <button class="p" id="go">Começar</button> <button id="rk0">Ver ranking</button></div></div>
+<div class="ov" id="end"><div class="card"><h2>🎉 Você conseguiu!</h2><p>Seu tempo: <b id="ft"></b></p><p id="fim"></p><p style="color:var(--mut);font-size:13px">Tire um print desta tela e envie.</p><button class="p" id="sv">Ver ranking</button></div></div>
+<div class="ov" id="rank"><div class="card"><h2>🏆 Ranking</h2><ol id="rl"></ol><button id="rc">Fechar</button></div></div>
+
+<div class="words" id="words"></div>
+<h2>Cena</h2>
+<div class="scene" id="scene"></div>
+<div id="msg"></div><button class="p" id="chk" disabled>Conferir os 3</button>
+
+<script>
+{
+let mem={};const K="lc:"+document.title;
+const L=()=>{try{return JSON.parse(localStorage.getItem(K)||"{}")}catch(e){return mem}};
+const S=o=>{mem=o;try{localStorage.setItem(K,JSON.stringify(o))}catch(e){}};
+const subs=[],ping=()=>subs.forEach(f=>f());
+const snap=(id,d)=>({id,exists:d!==undefined,data:()=>d,metadata:{fromCache:false}});
+window.claude={use:async n=>n==="user"?{id:async()=>"local"}:n==="db"?{
+doc:p=>{const id=p.split("/")[1];return{get:async()=>snap(id,L()[id]),set:async d=>{const o=L();o[id]=d;S(o);ping()},update:async d=>{const o=L();o[id]={...o[id],...d};S(o);ping()}}},
+collection:()=>({onSnapshot:f=>{const fire=()=>f({docs:Object.entries(L()).map(([i,d])=>snap(i,d))});subs.push(fire);fire();return()=>{}}})}:null};
+}
+const $=id=>document.getElementById(id);
+const ITEMS=[["🎸","GUITARRA"],["🐋","BALEIA"],["🚀","FOGUETE"],["🔑","CHAVE"],["🍎","MACA"],["🚲","BICICLETA"],["🎈","BALAO"],["🌵","CACTO"],["🐢","TARTARUGA"],["⚽","BOLA"],["📚","LIVROS"],["☂️","GUARDACHUVA"],["🍕","PIZZA"],["🐘","ELEFANTE"],["🎺","TROMBETA"],["🦋","BORBOLETA"],["🍌","BANANA"],["🚗","CARRO"],["⏰","DESPERTADOR"],["🎁","PRESENTE"],["🌻","GIRASSOL"],["🦀","CARANGUEJO"],["🍩","DONUTS"],["🔔","SINO"],["🧲","IMA"],["🎩","CARTOLA"],["🐧","PINGUIM"],["🍇","UVAS"],["✂️","TESOURA"],["🐝","ABELHA"],["🥁","TAMBOR"],["🚁","HELICOPTERO"],["🍄","COGUMELO"],["🧸","URSINHO"],["🐙","POLVO"],["🦒","GIRAFA"],["🍉","MELANCIA"],["🏠","CASA"],["🌙","LUA"],["🔨","MARTELO"],["🐶","CACHORRO"],["🐱","GATO"],["🐴","CAVALO"],["🐟","PEIXE"],["🦁","LEAO"],["🐵","MACACO"],["🍓","MORANGO"],["🥕","CENOURA"],["🍔","HAMBURGUER"],["⌚","RELOGIO"],["📷","CAMERA"],["💡","LAMPADA"],["🎻","VIOLINO"],["✈️","AVIAO"],["🚂","TREM"],["⛵","BARCO"],["🌳","ARVORE"],["⭐","ESTRELA"],["🎧","FONE"]];
+const FILL=["🍒","🧢","🥚"];
+const POOL=["GIRASSOL","CARRO","TESOURA","CAVALO","CAMERA","CENOURA","FOGUETE","GUITARRA","AVIAO","DONUTS","ESTRELA","LIVROS","MARTELO"];
+function rng(s){return()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function shuf(a,R){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(R()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+let WORDS=[],REV=[],FI=[],shown=[false,false,false],FILLED=[];
+function setup(seed){
+const R=rng(seed);
+const ans=shuf(ITEMS.filter(x=>POOL.includes(x[1])),R).slice(0,3);
+WORDS=ans.map(([e,a])=>{let s=a;for(let k=0;k<40&&s===a;k++)s=shuf([...a],R).join("");return{e,a,s}});
+const rest=ITEMS.filter(x=>!ans.includes(x)).map(x=>x[0]);
+const items=shuf([...rest,...FILL],R);
+FI=shuf(items.map((e,i)=>FILL.includes(e)?i:-1).filter(i=>i>=0),R);
+REV=[[10,18],[25,35],[45,60]].map(([a,b])=>Math.round(a+R()*(b-a)));
+shown=[false,false,false];
+$("words").innerHTML=WORDS.map((w,i)=>`<div class="w" data-i="${i}"><b>Palavra ${i+1}</b><div class="tiles">${[...w.s].map(c=>`<span style="transform:rotate(${Math.round(R()*16-8)}deg)">${c}</span>`).join("")}</div><div class="big" id="b${i}">❔</div></div>`).join("");
+const cols=10,rows=6;
+$("scene").innerHTML=items.map((e,i)=>{const x=(i%cols+.5)/cols*100+(R()*3-1.5),y=(Math.floor(i/cols)+.5)/rows*100+(R()*5-2.5);return `<button class="o" data-e="${e}" style="left:${x}%;top:${y}%;transform:translate(-50%,-50%) rotate(${Math.round(R()*50-25)}deg)">${e}</button>`}).join("")}
+let pick=[null,null,null],act=0,run=false,t0=0,pen=0,tick,me=null,ref=null,RK=[],best=null;
+const fmt=ms=>{const s=Math.floor(ms/1000);return String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0")};
+const el=()=>(Date.now()-t0)+pen*1000;
+function draw(){
+document.querySelectorAll(".w").forEach(w=>{const i=+w.dataset.i;w.classList.toggle("act",act===i);w.classList.toggle("set",pick[i]!=null);$("b"+i).textContent=pick[i]||"❔"});
+document.querySelectorAll(".o").forEach(o=>{const j=pick.indexOf(o.dataset.e);o.classList.toggle("s",j>=0);const b=o.querySelector("i");if(b)b.remove();if(j>=0)o.insertAdjacentHTML("beforeend",`<i>${j+1}</i>`)});
+$("chk").disabled=pick.includes(null)||!run}
+function reveal(){const s=Math.floor((Date.now()-t0)/1000);let ch=false;
+WORDS.forEach((w,k)=>{if(!shown[k]&&s>=REV[k]){shown[k]=true;ch=true;const b=document.querySelectorAll(".o")[FI[k]];const j=pick.indexOf(b.dataset.e);if(j>=0)pick[j]=null;b.dataset.e=w.e;b.firstChild.textContent=w.e}});
+if(ch)draw()}
+$("words").onclick=ev=>{const w=ev.target.closest(".w");if(!run||!w)return;act=+w.dataset.i;draw()};
+$("scene").onclick=ev=>{const o=ev.target.closest(".o");if(!run||!o)return;const e=o.dataset.e,j=pick.indexOf(e);$("msg").textContent="";
+if(j>=0){pick[j]=null;act=j}else{pick[act]=e;const n=pick.indexOf(null);if(n>=0)act=n}
+draw()};
+function begin(){$("start").classList.remove("on");setup(t0);run=true;reveal();tick=setInterval(()=>{$("timer").textContent=fmt(el());reveal()},250);draw()}
+$("go").onclick=async()=>{const n=$("nm0").value.trim();if(!n){$("nm0").focus();return}if(!ref)return;me={n,t0:Date.now(),pen:0,done:null,best};try{await ref.set(me)}catch(e){$("go").textContent="Erro ao salvar, tente de novo";return}t0=me.t0;pen=0;begin()};
+$("chk").onclick=()=>{if(!run)return;if(pick.every((e,i)=>e===WORDS[i].e)){run=false;clearInterval(tick);const t=el();best=best==null?t:Math.min(best,t);ref.update({done:t,best}).catch(()=>{});draw();$("timer").textContent=fmt(t);$("ft").textContent=fmt(t);$("end").classList.add("on")}
+else{pen+=30;ref.update({pen}).catch(()=>{});$("msg").textContent="❌ Pelo menos um objeto está errado. +30s de penalidade."}};
+function showRank(){$("rl").innerHTML=RK.map(r=>`<li>${String(r.n).replace(/&/g,"&amp;").replace(/</g,"&lt;")} — ${fmt(r.t)}</li>`).join("")||"<li>Ninguém ainda</li>";$("rank").classList.add("on")}
+$("sv").onclick=()=>{$("end").classList.remove("on");showRank()};
+$("rc").onclick=()=>$("rank").classList.remove("on");$("rk0").onclick=showRank;
+$("go").disabled=true;$("go").textContent="Conectando...";
+(async()=>{
+const fail=m=>{$("go").textContent=m};
+try{
+const db=await claude.use("db"),user=await claude.use("user");
+if(!db||!user){fail("Entre no Claude para jogar");return}
+const uid=await user.id();if(!uid){fail("Entre no Claude para jogar");return}
+db.collection("players").onSnapshot(s=>{RK=s.docs.map(d=>d.data()).filter(d=>d).map(d=>({n:d.n,t:d.best!=null?d.best:d.done})).filter(d=>d.t!=null).sort((a,b)=>a.t-b.t);if($("rank").classList.contains("on"))showRank()},()=>{});
+const r=db.doc("players/"+uid);const sn=await r.get();ref=r;
+if(sn.exists){const d=sn.data();me=d;t0=d.t0;pen=d.pen||0;$("nm0").value=d.n;
+best=d.best!=null?d.best:(d.done!=null?d.done:null);if(d.done!=null){$("start").classList.remove("on");$("timer").textContent=fmt(d.done);$("ft").textContent=fmt(d.done);$("end").classList.add("on")}else{begin()}}
+else{$("go").disabled=false;$("go").textContent="Começar"}
+}catch(e){fail("Sem conexão ("+((e&&(e.code||e.message))||e)+"), recarregue")}
+})();
+(()=>{const g=id=>document.getElementById(id),end=g("end");if(!end)return;
+const KEY="fim:"+document.title;
+const hash=s=>{let h=5381;for(const c of s)h=((h<<5)+h+c.charCodeAt(0))|0;return Math.abs(h).toString(36).toUpperCase()};
+const fill=()=>{if(!end.classList.contains("on")||end.dataset.f)return;end.dataset.f=1;
+const nm=(g("nm0")||{}).value||"",tm=(g("ft")||{}).textContent||"";
+let at;try{at=localStorage.getItem(KEY)}catch(e){}
+if(!at){at=new Date().toLocaleString("pt-BR");try{localStorage.setItem(KEY,at)}catch(e){}}
+const h=end.querySelector("h2");if(h)h.textContent="🏁 FIM";
+const f=g("fim");if(f){f.innerHTML="Jogador: <b></b><br>Data: "+at+"<br>Código: <b>"+hash(nm+"|"+tm+"|"+at)+"</b>";f.querySelector("b").textContent=nm}};
+new MutationObserver(fill).observe(end,{attributes:true,attributeFilter:["class"]});fill()})();
+</script>
+</body>
+</html>
